@@ -2,6 +2,7 @@ from datetime import date, timedelta
 
 from fastapi.testclient import TestClient
 
+import main
 from main import app, current_streak
 
 client = TestClient(app)
@@ -56,9 +57,18 @@ def test_current_streak_zero_with_no_checkins():
     assert current_streak(set(), TODAY) == 0
 
 
-def test_streak_endpoint_counts_todays_run():
+def test_streak_endpoint_counts_todays_run(monkeypatch):
+    # Freeze the server's "today" so the test cannot flip across midnight.
+    fixed = date(2026, 9, 22)
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return fixed
+
+    monkeypatch.setattr(main, "date", FixedDate)
     hid = client.post("/habits", json={"name": "Meditate"}).json()["id"]
-    today = date.today()
+    today = fixed
     for offset in (0, 1):
         day = (today - timedelta(days=offset)).isoformat()
         assert (
