@@ -10,14 +10,18 @@ Test:
     pytest
 """
 
+import re
 import sqlite3
 from contextlib import closing
+from datetime import date
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 DB_PATH = Path(__file__).parent / "habits.db"
+_ISO_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+_DAY_ERROR = "day must be an ISO date like 2026-09-22"
 
 app = FastAPI(title="Habit Tracker")
 
@@ -49,9 +53,28 @@ init_db()
 class HabitIn(BaseModel):
     name: str
 
+    @field_validator("name")
+    @classmethod
+    def name_not_blank(cls, v: str) -> str:
+        if not v.strip():
+            raise ValueError("habit name must not be empty")
+        return v
+
 
 class CheckinIn(BaseModel):
     day: str  # ISO date, e.g. "2026-09-22"
+
+    @field_validator("day")
+    @classmethod
+    def day_is_iso_date(cls, v: str) -> str:
+        # fromisoformat also accepts "20260922" and "2026-W39-2"; require YYYY-MM-DD
+        if not _ISO_DAY.fullmatch(v):
+            raise ValueError(_DAY_ERROR)
+        try:
+            date.fromisoformat(v)
+        except ValueError:
+            raise ValueError(_DAY_ERROR) from None
+        return v
 
 
 @app.post("/habits")
